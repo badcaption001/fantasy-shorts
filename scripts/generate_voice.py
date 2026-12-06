@@ -432,15 +432,31 @@ def print_summary(manifest):
 
 
 # ------------------------------------------------------------- selftest ----
+
+# ------------------------------------------------------------- selftest ----
 class _ToneProvider(VoiceProvider):
     """Stand-in voice for the offline self-test: a quiet tone per word."""
     name = "tone"
 
+    def load(self):
+        """No model loading is required for the offline test provider."""
+        return
+
     def synthesize(self, text, voice, speed):
         n = max(len(text.split()), 1)
-        t = np.linspace(0, n / 2.45 / speed, int(24000 * n / 2.45 / speed), dtype=np.float32)
-        return SynthResult(0.05 * np.sin(2 * np.pi * (220 if voice == PRIMARY_VOICE else 330) * t),
-                           24000, [])
+        t = np.linspace(
+            0,
+            n / 2.45 / speed,
+            int(24000 * n / 2.45 / speed),
+            dtype=np.float32,
+        )
+        return SynthResult(
+            0.05 * np.sin(
+                2 * np.pi * (220 if voice == PRIMARY_VOICE else 330) * t
+            ),
+            24000,
+            [],
+        )
 
 
 def selftest():
