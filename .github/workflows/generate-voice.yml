@@ -1,3 +1,4 @@
+
 name: generate-voice
 
 # Manual only. Free: Kokoro runs on the GitHub runner. No API keys, no paid services,
@@ -32,45 +33,45 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-- uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-- uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-- name: Install system packages
+      - name: Install system packages
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq espeak-ng
 
-- name: Install Python packages (CPU-only PyTorch)
+      - name: Install Python packages (CPU-only PyTorch)
         run: |
           python -m pip install --upgrade pip
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install "kokoro>=0.9.4,<1" numpy
           python -m spacy download en_core_web_sm
 
-- name: Cache downloaded voice model
+      - name: Cache downloaded voice model
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
           key: kokoro-82m-hf-cache-v1
 
-- name: Offline self-test (no Kokoro, no network)
+      - name: Offline self-test (no Kokoro, no network)
         run: python scripts/generate_voice.py --selftest
 
-- name: Generate narration
+      - name: Generate narration
         env:
           STORY: ${{ inputs.story }}
           MAX_SCENES: ${{ inputs.max_scenes }}
           SPEED: ${{ inputs.speed }}
         run: python scripts/generate_voice.py --story "$STORY" --max-scenes "$MAX_SCENES" --speed "$SPEED"
 
-- name: List generated files
+      - name: List generated files
         if: always()
         run: find out/audio -type f -printf '%p  (%s bytes)\n' 2>/dev/null | sort || true
 
-- name: Upload audio and manifests
+      - name: Upload audio and manifests
         if: always()
         uses: actions/upload-artifact@v4
         with:
