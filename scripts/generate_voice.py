@@ -431,7 +431,6 @@ def print_summary(manifest):
     print("\n" + "\n".join(lines))
 
 
-# ------------------------------------------------------------- selftest ----
 
 # ------------------------------------------------------------- selftest ----
 class _ToneProvider(VoiceProvider):
@@ -441,6 +440,13 @@ class _ToneProvider(VoiceProvider):
     def load(self):
         """No model loading is required for the offline test provider."""
         return
+
+    def describe(self):
+        """Return metadata for the offline test provider."""
+        return {
+            "provider": self.name,
+            "mode": "offline-selftest",
+        }
 
     def synthesize(self, text, voice, speed):
         n = max(len(text.split()), 1)
@@ -457,6 +463,7 @@ class _ToneProvider(VoiceProvider):
             24000,
             [],
         )
+
 
 
 def selftest():
