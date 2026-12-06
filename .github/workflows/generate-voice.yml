@@ -1,25 +1,41 @@
 
 name: generate-voice
 
-# Manual only. Free: Kokoro runs on the GitHub runner. No API keys, no paid services,
-# no Cloudflare neurons, no ledger, no publishing. Output is create-only: every run
-# writes to a brand-new folder and never deletes or overwrites anything.
+# Manual-only workflow.
+# selftest: offline mock-audio test; no Kokoro or Cloudflare.
+# generate: self-test followed by real Kokoro narration.
+# All generated output remains create-only.
+
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "Choose self-test or real audio generation"
+        type: choice
+        options:
+          - selftest
+          - generate
+        default: selftest
+        required: true
+
       story:
         description: "Which story to narrate"
         type: choice
         options: ["all", "1", "2", "3"]
-        default: "all"
+        default: "1"
+        required: true
+
       max_scenes:
-        description: "How many scenes per story (0 = all). Use 2 for a small first trial."
+        description: "How many scenes per story (0 = all)"
         type: string
-        default: "0"
+        default: "2"
+        required: true
+
       speed:
-        description: "Narration speed (0.6 to 1.3). 0.95 = slightly slower than normal."
+        description: "Narration speed (0.6 to 1.3)"
         type: string
         default: "0.95"
+        required: true
 
 permissions:
   contents: read
@@ -32,19 +48,30 @@ jobs:
   voice:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
+      # The self-test needs NumPy but does not need Kokoro.
+      - name: Install self-test dependency
+        if: ${{ inputs.mode == 'selftest' }}
+        run: pip install numpy
+
+      # Real narration dependencies are installed only in generate mode.
       - name: Install system packages
+        if: ${{ inputs.mode == 'generate' }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq espeak-ng
 
       - name: Install Python packages (CPU-only PyTorch)
+        if: ${{ inputs.mode == 'generate' }}
         run: |
           python -m pip install --upgrade pip
           pip install torch --index-url https://download.pytorch.org/whl/cpu
@@ -52,27 +79,34 @@ jobs:
           python -m spacy download en_core_web_sm
 
       - name: Cache downloaded voice model
+        if: ${{ inputs.mode == 'generate' }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
           key: kokoro-82m-hf-cache-v1
 
-      - name: Offline self-test (no Kokoro, no network)
+      - name: Offline self-test
         run: python scripts/generate_voice.py --selftest
 
       - name: Generate narration
+        if: ${{ inputs.mode == 'generate' }}
         env:
           STORY: ${{ inputs.story }}
           MAX_SCENES: ${{ inputs.max_scenes }}
           SPEED: ${{ inputs.speed }}
-        run: python scripts/generate_voice.py --story "$STORY" --max-scenes "$MAX_SCENES" --speed "$SPEED"
+        run: |
+          python scripts/generate_voice.py \
+            --story "$STORY" \
+            --max-scenes "$MAX_SCENES" \
+            --speed "$SPEED"
 
       - name: List generated files
-        if: always()
-        run: find out/audio -type f -printf '%p  (%s bytes)\n' 2>/dev/null | sort || true
+        if: ${{ always() && inputs.mode == 'generate' }}
+        run: |
+          find out/audio -type f -printf '%p  (%s bytes)\n' 2>/dev/null | sort || true
 
       - name: Upload audio and manifests
-        if: always()
+        if: ${{ always() && inputs.mode == 'generate' }}
         uses: actions/upload-artifact@v4
         with:
           name: audio-output
