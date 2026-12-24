@@ -3,6 +3,7 @@ name: generate-voice
 
 # Manual-only workflow.
 # selftest: offline mock-audio test; no Kokoro or Cloudflare.
+# dependency-check: install and verify Kokoro dependencies; no narration.
 # generate: self-test followed by real Kokoro narration.
 # All generated output remains create-only.
 
@@ -10,10 +11,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Choose self-test or real audio generation"
+        description: "Choose self-test, dependency check, or real audio generation"
         type: choice
         options:
           - selftest
+          - dependency-check
           - generate
         default: selftest
         required: true
@@ -63,21 +65,31 @@ jobs:
         if: ${{ inputs.mode == 'selftest' }}
         run: pip install numpy
 
-      # Real narration dependencies are installed only in generate mode.
+      # Real narration and dependency-check modes need system packages.
       - name: Install system packages
-        if: ${{ inputs.mode == 'generate' }}
+        if: ${{ inputs.mode == 'generate' || inputs.mode == 'dependency-check' }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq espeak-ng
 
+      # Install CPU-only PyTorch 2.15.0 for TorchScript compatibility.
       - name: Install Python packages (CPU-only PyTorch)
-        if: ${{ inputs.mode == 'generate' }}
+        if: ${{ inputs.mode == 'generate' || inputs.mode == 'dependency-check' }}
         run: |
           python -m pip install --upgrade pip
           python -m pip install "torch==2.15.0" --index-url https://download.pytorch.org/whl/cpu
           pip install "kokoro>=0.9.4,<1" numpy
           python -m spacy download en_core_web_sm
 
+      # Verify imports without generating narration.
+      - name: Verify Kokoro dependencies
+        if: ${{ inputs.mode == 'dependency-check' }}
+        run: |
+          python -c "import torch; print('PyTorch:', torch.__version__)"
+          python -c "import kokoro; print('Kokoro import: OK')"
+          python -c "import spacy_curated_transformers; print('spaCy curated transformers import: OK')"
+
+      # Cache the voice model for real narration only.
       - name: Cache downloaded voice model
         if: ${{ inputs.mode == 'generate' }}
         uses: actions/cache@v4
@@ -88,6 +100,7 @@ jobs:
       - name: Offline self-test
         run: python scripts/generate_voice.py --selftest
 
+      # This step runs ONLY in generate mode.
       - name: Generate narration
         if: ${{ inputs.mode == 'generate' }}
         env:
