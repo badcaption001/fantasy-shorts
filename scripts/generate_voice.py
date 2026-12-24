@@ -34,6 +34,7 @@ import signal
 import sys
 import time
 import uuid
+import math
 
 import numpy as np
 
@@ -87,7 +88,7 @@ def select_stories(stories, which):
 def plan_items(story, max_scenes=0):
     """Ordered narration pieces: every scene, then the closing call to action."""
     sid = story.get("id") if isinstance(story, dict) else None
-    if not isinstance(sid, str) or not SAFE_ID.match(sid):
+    if (     not isinstance(sid, str)     or sid in {".", ".."}     or not SAFE_ID.fullmatch(sid) ):
         raise ValueError(f"story id {sid!r} is missing or unsafe for a folder name")
     scenes = story.get("scenes")
     if not isinstance(scenes, list) or not scenes:
@@ -508,12 +509,21 @@ def parse_args(argv):
     a = ap.parse_args(argv)
     if a.story != "all" and not (a.story.isdigit() and int(a.story) >= 1):
         ap.error("--story must be 'all' or a number like 1")
-    if not 0.6 <= a.speed <= 1.3:
+    if not math.isfinite(a.speed) or not 0.6 <= a.speed <= 1.3:
         ap.error("--speed must be between 0.6 and 1.3")
     if a.max_scenes < 0:
         ap.error("--max-scenes cannot be negative")
-    if a.run_id is not None and not SAFE_ID.match(a.run_id):
-        ap.error("--run-id may only contain letters, digits, dot, dash and underscore")
+    if (
+        a.run_id is not None
+        and (
+            a.run_id in {".", ".."}
+            or not SAFE_ID.fullmatch(a.run_id)
+        )
+    ):
+        ap.error(
+            "--run-id may only contain letters, digits, dot, dash and underscore, "
+            "and cannot be '.' or '..'"
+        )
     return a
 
 
